@@ -1,0 +1,37 @@
+# Budget
+
+A customizable personal budgeting web app: spending, biweekly paychecks, car loan payoff, food and everything else. The card-and-bottom-nav design follows [Kalpesh209/flutter_budget_tracking_app](https://github.com/Kalpesh209/flutter_budget_tracking_app), rebuilt as a working app with real data.
+
+## Run it
+
+```powershell
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. Other commands:
+
+```powershell
+npm test         # unit tests for money, budget, paycheck, loan, CSV and backup logic
+npm run build    # production build in dist/ (installable PWA)
+```
+
+## What it does
+
+- **Home**: month summary, paychecks received vs. expected (flags 3-paycheck months), top budgets, spending by area (Car, Food, Housing…), loans, recent activity. Widgets can be shown, hidden and reordered in Settings.
+- **Activity**: every transaction by day, with search, filters, a day-by-day spending strip and bulk recategorize/delete.
+- **Budget**: monthly limit per category, with green/amber/red bars, optional rollover of leftovers, one-month overrides and "copy last month".
+- **Reports**: spending donut (by category or area), income vs. spending, category trends, savings rate, CSV export.
+- **Loans**: balance, principal and interest paid, payoff date, amortization schedule and a "what if I pay extra" slider. Expenses logged in the loan's category count as payments.
+- **Customize**: categories (name, group, icon, color, limit, rollover, archive, merge), accounts, income sources, accent color, light/dark, currency.
+- **Import**: bank/card CSV with column mapping, duplicate detection and auto-categorizing (your rules → past payees → common merchants). Fixes you make become rules.
+
+## Your data
+
+Everything is stored in your browser's IndexedDB on the device you use; nothing is uploaded. Use **Settings → Back up everything** to save a `.json` file, and **Restore from backup** to move data between devices.
+
+## Code map
+
+- `src/db/`: Dexie schema, seed categories, React hooks
+- `src/lib/`: pure logic (`money`, `budget`, `paychecks`, `loan`, `csvImport`, `backup`) with tests
+- `src/screens/`: one file per screen; `src/components/`: shared UI and the add/edit sheet
