@@ -2,7 +2,17 @@
 
 A customizable personal budgeting web app: spending, biweekly paychecks, car loan payoff, food and everything else. The card-and-bottom-nav design follows [Kalpesh209/flutter_budget_tracking_app](https://github.com/Kalpesh209/flutter_budget_tracking_app), rebuilt as a working app with real data.
 
-## Run it
+## Use it
+
+Live at **https://lcalaff.github.io/budget-app/**
+
+Install on your phone so it opens like an app and works offline:
+- **iPhone (Safari):** open the link → Share → *Add to Home Screen*.
+- **Android (Chrome):** open the link → ⋮ menu → *Add to Home screen* / *Install app*.
+
+Every push to `main` rebuilds and redeploys the site automatically (GitHub Actions → Pages).
+
+## Run it locally
 
 ```powershell
 npm install
