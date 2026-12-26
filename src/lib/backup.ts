@@ -3,7 +3,8 @@ import { deriveKey, fromBase64, seal, toBase64, unseal, type PasscodeKey } from 
 
 export const BACKUP_FORMAT = 'budget-app-backup';
 export const ENCRYPTED_FORMAT = 'budget-app-backup-encrypted';
-export const BACKUP_VERSION = 1;
+/** 2 added recurring expenses. Raise it when an older app would lose data by opening a newer file. */
+export const BACKUP_VERSION = 2;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;

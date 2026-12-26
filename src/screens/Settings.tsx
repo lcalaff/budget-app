@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, Banknote, Car, ChevronRight, Download, Eye, EyeOff, FileUp, Landmark, LockKeyhole, Monitor, Moon, Sun, Tags, Trash2, Upload, Wand2,
+  ArrowDown, ArrowUp, Banknote, Car, ChevronRight, Download, Eye, EyeOff, FileUp, Landmark, LockKeyhole, Monitor, Moon, Repeat, Sun, Tags, Trash2, Upload, Wand2,
 } from 'lucide-react';
 import { db, type WidgetId } from '../db';
 import { eraseAllData } from '../db/vault';
@@ -182,6 +182,7 @@ export default function Settings() {
       <Card className="p-2">
         <NavRow icon={<Tags size={20} />} title="Categories" subtitle="Add, rename, recolor, group, merge" to="settings/categories" />
         <NavRow icon={<Banknote size={20} />} title="Paychecks & income" subtitle="Pay schedule and take-home amount" to="settings/income" />
+        <NavRow icon={<Repeat size={20} />} title="Recurring expenses" subtitle="Change, pause or stop repeating payments" to="settings/recurring" />
         <NavRow icon={<Car size={20} />} title="Loans" subtitle="Car loan balance and payoff" to="loans" />
         <NavRow icon={<Landmark size={20} />} title="Accounts" subtitle="Checking, savings, credit cards, cash" to="settings/accounts" />
         <NavRow icon={<Wand2 size={20} />} title="Auto-categorize rules" subtitle="Used when importing bank CSVs" to="settings/rules" />

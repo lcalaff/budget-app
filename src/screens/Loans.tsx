@@ -310,6 +310,7 @@ function LoanSheet({ loan, onClose }: { loan?: Loan; onClose: () => void }) {
     if (!loan?.id) return;
     if (!confirm(`Delete "${loan.name}"? Your logged payments stay in your transactions.`)) return;
     await db.transactions.where('loanId').equals(loan.id).modify({ loanId: undefined });
+    await db.recurring.filter((r) => r.loanId === loan.id).modify({ loanId: undefined });
     await db.loans.delete(loan.id);
     onClose();
     navigate('loans');

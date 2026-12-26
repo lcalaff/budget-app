@@ -74,6 +74,7 @@ function AccountSheet({ account, onClose }: { account?: Account; onClose: () => 
     const n = await db.transactions.where('accountId').equals(account.id).count();
     if (!confirm(n ? `Delete "${account.name}"? Its ${n} transactions stay but won't belong to an account.` : `Delete "${account.name}"?`)) return;
     await db.transactions.where('accountId').equals(account.id).modify({ accountId: undefined });
+    await db.recurring.filter((r) => r.accountId === account.id).modify({ accountId: undefined });
     await db.accounts.delete(account.id);
     onClose();
   }

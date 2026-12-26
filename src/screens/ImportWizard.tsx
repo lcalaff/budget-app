@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
+import { addDays } from 'date-fns';
 import { CheckCircle2, FileUp, Undo2 } from 'lucide-react';
 import { db, type Transaction } from '../db';
 import { useAccounts, useCategories, useRules, useSettings } from '../db/hooks';
 import {
-  findDuplicates, guessMapping, guessPayee, matchRule, parseCsv, suggestCategory, toDrafts,
+  RECURRING_SLACK_DAYS, findDuplicates, guessMapping, guessPayee, matchRule, parseCsv, suggestCategory, toDrafts,
   type AmountMode, type DateFormat, type Draft, type Mapping, type ParsedCsv,
 } from '../lib/csvImport';
 import { formatMoney } from '../lib/money';
 import { navigate } from '../lib/router';
-import { shortDate } from '../lib/dates';
+import { fromISODate, shortDate, toISODate } from '../lib/dates';
 import { Button, Card, Field, Header, Input, SectionTitle, Select, Toggle, cx } from '../components/ui';
 
 interface ReviewRow extends Draft {
@@ -53,7 +54,11 @@ export default function ImportWizard() {
     const good = preview.filter((d) => !d.error);
     if (good.length === 0) return setError('None of the rows could be read. Check the column choices and date format.');
     const dates = good.map((d) => d.date).sort();
-    const existing = await db.transactions.where('date').between(dates[0], dates.at(-1)!, true, true).toArray();
+    const pad = (d: string, n: number) => toISODate(addDays(fromISODate(d), n));
+    const existing = await db.transactions
+      .where('date')
+      .between(pad(dates[0], -RECURRING_SLACK_DAYS), pad(dates.at(-1)!, RECURRING_SLACK_DAYS), true, true)
+      .toArray();
     const dupes = findDuplicates(good, existing);
     // Learn from history: payee -> most recent category.
     const history = await db.transactions.orderBy('date').toArray();

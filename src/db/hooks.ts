@@ -70,6 +70,10 @@ export function useRules() {
   return useLiveQuery(() => db.importRules.toArray(), []) ?? [];
 }
 
+export function useRecurring() {
+  return useLiveQuery(() => db.recurring.toArray(), []) ?? [];
+}
+
 export function useLoanPayments(categoryIds: number[]) {
   const key = categoryIds.join(',');
   return (

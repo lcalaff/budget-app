@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Trash2, Info } from 'lucide-react';
-import { db, type Kind, type Transaction } from '../db';
+import { addDays } from 'date-fns';
+import { Trash2, Info, Repeat } from 'lucide-react';
+import { db, type Frequency, type Kind, type Transaction } from '../db';
 import { useAccounts, useCategories, useIncomeSources, useLoans, useSettings } from '../db/hooks';
-import { today } from '../lib/dates';
+import { fromISODate, shortDate, toISODate, today } from '../lib/dates';
 import { centsToInput, currencySymbol, formatMoney, parseMoney } from '../lib/money';
+import { FREQUENCY_LABEL, MAX_CATCH_UP, dueDates, nextOnOrAfter, postDue } from '../lib/recurring';
 import { navigate } from '../lib/router';
 import { CategoryIcon } from './icons';
 import { Button, Field, Input, Segmented, Select, Sheet, cx } from './ui';
@@ -47,6 +49,7 @@ function EditorSheet({ init, onClose }: { init: Init; onClose: () => void }) {
   const [incomeSourceId, setIncomeSourceId] = useState<number | undefined>(init.incomeSourceId);
   const [gross, setGross] = useState(centsToInput(init.gross ?? 0));
   const [loanId, setLoanId] = useState<number | undefined>(init.loanId);
+  const [repeat, setRepeat] = useState<Frequency | ''>('');
   const [error, setError] = useState('');
   const [savedCount, setSavedCount] = useState(0);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -97,10 +100,26 @@ function EditorSheet({ init, onClose }: { init: Init; onClose: () => void }) {
     }
   }
 
+  const repeating = !editing && kind === 'expense' && repeat !== '';
+  const pastDates = repeating && date ? dueDates({ frequency: repeat, anchorDate: date, nextDate: date }, today(), MAX_CATCH_UP + 1) : [];
+
+  function repeatHint() {
+    if (!repeating || !date) return undefined;
+    if (pastDates.length > MAX_CATCH_UP) return `This would add more than ${MAX_CATCH_UP} past payments. Pick a later start date.`;
+    const next = shortDate(nextOnOrAfter({ frequency: repeat, anchorDate: date }, pastDates.length ? tomorrow() : date));
+    if (pastDates.length === 0) return `First payment is added on ${next}.`;
+    if (pastDates.length === 1) return `Adds this one now. Next: ${next}.`;
+    return `Adds ${pastDates.length} payments up to today. Next: ${next}.`;
+  }
+
   async function save(addAnother: boolean) {
     const cents = parseMoney(amount);
     if (!cents || cents <= 0) return setError('Enter an amount greater than zero.');
     if (categoryId === undefined) return setError('Pick a category.');
+    if (repeating) {
+      if (!date) return setError('Pick a date.');
+      if (pastDates.length > MAX_CATCH_UP) return setError(`That start date would add more than ${MAX_CATCH_UP} past payments. Pick a later one.`);
+    }
     const t: Transaction = {
       ...(editing ? { id: init.id } : {}),
       date,
@@ -115,13 +134,22 @@ function EditorSheet({ init, onClose }: { init: Init; onClose: () => void }) {
       incomeSourceId: kind === 'income' ? incomeSourceId : undefined,
       gross: kind === 'income' ? (parseMoney(gross) ?? undefined) || undefined : undefined,
       importBatchId: init.importBatchId,
+      recurringId: init.recurringId,
       createdAt: init.createdAt ?? Date.now(),
     };
-    await db.transactions.put(t);
+    if (repeating) {
+      const { amount, categoryId, accountId, payee, note, tags, loanId } = t;
+      await db.transaction('rw', db.transactions, db.recurring, async () => {
+        await db.recurring.add({ amount, categoryId, accountId, payee, note, tags, loanId, frequency: repeat, anchorDate: date, nextDate: date, active: true });
+        // Logs this payment now, unless it's dated in the future.
+        await postDue(db, today());
+      });
+    } else await db.transactions.put(t);
     if (addAnother) {
       setAmount('');
       setPayee('');
       setNote('');
+      setRepeat('');
       setError('');
       setSavedCount((n) => n + 1);
       amountRef.current?.focus();
@@ -284,6 +312,39 @@ function EditorSheet({ init, onClose }: { init: Init; onClose: () => void }) {
           </Field>
         </div>
 
+        {!editing && kind === 'expense' && (
+          <Field label="Repeat" hint={repeatHint()}>
+            {(id) => (
+              <Select id={id} value={repeat} onChange={(e) => setRepeat(e.target.value as Frequency | '')}>
+                <option value="">Never</option>
+                {Object.entries(FREQUENCY_LABEL).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        {editing && init.recurringId !== undefined && (
+          <div className="flex items-start gap-2 rounded-2xl bg-accent-soft p-3 text-sm">
+            <Repeat size={16} className="mt-0.5 shrink-0" />
+            <p className="flex-1">
+              Added by a recurring expense. Changes here affect only this payment.{' '}
+              <button
+                type="button"
+                className="font-semibold underline"
+                onClick={() => {
+                  onClose();
+                  navigate('settings/recurring');
+                }}
+              >
+                Edit future payments
+              </button>
+            </p>
+          </div>
+        )}
+
         <Field label={kind === 'income' ? 'From' : 'Payee / store'}>
           {(id) => (
             <>
@@ -313,6 +374,10 @@ function EditorSheet({ init, onClose }: { init: Init; onClose: () => void }) {
       </form>
     </Sheet>
   );
+}
+
+function tomorrow() {
+  return toISODate(addDays(fromISODate(today()), 1));
 }
 
 function grossHint(net: string, gross: string) {

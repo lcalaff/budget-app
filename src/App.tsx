@@ -1,8 +1,11 @@
-import { Suspense, lazy, useEffect, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { House, List, Plus, ChartPie, Wallet } from 'lucide-react';
-import { useSettings } from './db/hooks';
+import { db } from './db';
+import { useRecurring, useSettings } from './db/hooks';
+import { today } from './lib/dates';
 import { applyLook, rememberLook } from './lib/look';
 import { setCurrency } from './lib/money';
+import { postDue } from './lib/recurring';
 import { navigate, useRoute } from './lib/router';
 import { EditorProvider, useEditor } from './components/Editor';
 import { cx } from './components/ui';
@@ -15,6 +18,7 @@ import Settings from './screens/Settings';
 import Categories from './screens/Categories';
 import Accounts from './screens/Accounts';
 import Income from './screens/Income';
+import Recurring from './screens/Recurring';
 import Rules from './screens/Rules';
 import Security from './screens/Security';
 import ImportWizard from './screens/ImportWizard';
@@ -30,6 +34,25 @@ function useTheme() {
     return applyLook(look);
   }, [s.accent, s.theme]);
   return s;
+}
+
+/** Logs recurring expenses as they come due: on opening, when the date changes, and after a restore. */
+function useRecurringPayments() {
+  const [day, setDay] = useState(today);
+  useEffect(() => {
+    // Phones pause timers in the background, so also check on return.
+    const check = () => setDay(today());
+    const timer = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+  const due = useRecurring().some((r) => r.active && r.nextDate <= day);
+  useEffect(() => {
+    if (due) postDue(db, day).catch((e) => console.error('Could not log recurring expenses', e));
+  }, [due, day]);
 }
 
 function Screen() {
@@ -53,6 +76,7 @@ function Screen() {
       if (a === 'categories') return <Categories />;
       if (a === 'accounts') return <Accounts />;
       if (a === 'income') return <Income />;
+      if (a === 'recurring') return <Recurring />;
       if (a === 'rules') return <Rules />;
       if (a === 'security') return <Security />;
       return <Settings />;
@@ -63,6 +87,7 @@ function Screen() {
 
 export default function App() {
   const settings = useTheme();
+  useRecurringPayments();
   const route = useRoute().join('/');
   return (
     <EditorProvider>

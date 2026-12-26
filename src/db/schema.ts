@@ -47,7 +47,31 @@ export interface Transaction {
   /** Gross pay in cents, for paychecks. */
   gross?: number;
   importBatchId?: string;
+  /** Set when a recurring expense logged this. */
+  recurringId?: number;
   createdAt: number;
+}
+
+export type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'yearly';
+
+/** An expense that is logged by itself each time it comes due. */
+export interface Recurring {
+  id?: number;
+  /** Always positive, in cents. */
+  amount: number;
+  categoryId: number;
+  accountId?: number;
+  payee: string;
+  note: string;
+  tags: string[];
+  loanId?: number;
+  frequency: Frequency;
+  /** yyyy-MM-dd that the schedule is counted from. */
+  anchorDate: string;
+  /** Next date to log. Everything before it is already logged. */
+  nextDate: string;
+  /** False while paused. */
+  active: boolean;
 }
 
 export type PaySchedule = 'weekly' | 'biweekly' | 'semimonthly' | 'monthly';
@@ -140,6 +164,7 @@ export class BudgetDB extends Dexie {
   loans!: EntityTable<Loan, 'id'>;
   budgetOverrides!: EntityTable<BudgetOverride, 'id'>;
   importRules!: EntityTable<ImportRule, 'id'>;
+  recurring!: EntityTable<Recurring, 'id'>;
   settings!: EntityTable<Settings, 'key'>;
 
   constructor(name = 'budget-app', options?: DexieOptions) {
@@ -154,6 +179,7 @@ export class BudgetDB extends Dexie {
       importRules: '++id',
       settings: 'key',
     });
+    this.version(2).stores({ recurring: '++id' });
   }
 }
 
@@ -165,6 +191,7 @@ export const TABLES = [
   'loans',
   'budgetOverrides',
   'importRules',
+  'recurring',
   'settings',
 ] as const;
 

@@ -110,7 +110,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
         {label}
       </label>
       {children(id)}
-      {hint && <p className="px-1 text-xs text-zinc-500">{hint}</p>}
+      {hint && <p className="px-1 text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>}
     </div>
   );
 }

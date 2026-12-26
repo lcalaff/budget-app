@@ -1,3 +1,4 @@
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import Papa from 'papaparse';
 import type { ImportRule, Kind, Transaction } from '../db/schema';
 import { parseMoney } from './money';
@@ -138,12 +139,16 @@ export function dedupeKey(t: Pick<Transaction, 'date' | 'amount' | 'kind'>) {
   return `${t.date}|${t.amount}|${t.kind}`;
 }
 
+/** Banks often post an automatic payment a few days off its due date (weekends, holidays). */
+export const RECURRING_SLACK_DAYS = 4;
+
 /**
  * Flags drafts that match an existing transaction (same date, amount and direction).
+ * Payments logged by a recurring expense also match when the date is a few days off.
  * Each existing transaction can only "absorb" one draft, so two identical real
  * purchases on the same day in the file are not both hidden.
  */
-export function findDuplicates(drafts: Draft[], existing: Pick<Transaction, 'date' | 'amount' | 'kind'>[]): Set<number> {
+export function findDuplicates(drafts: Draft[], existing: Pick<Transaction, 'date' | 'amount' | 'kind' | 'recurringId'>[]): Set<number> {
   const counts = new Map<string, number>();
   for (const t of existing) counts.set(dedupeKey(t), (counts.get(dedupeKey(t)) ?? 0) + 1);
   const dupes = new Set<number>();
@@ -154,6 +159,19 @@ export function findDuplicates(drafts: Draft[], existing: Pick<Transaction, 'dat
       dupes.add(d.row);
       counts.set(k, c - 1);
     }
+  }
+  const unmatched = existing.filter((t) => {
+    if (t.recurringId === undefined) return false;
+    const c = counts.get(dedupeKey(t)) ?? 0;
+    if (c > 0) counts.set(dedupeKey(t), c - 1);
+    return c > 0;
+  });
+  for (const t of unmatched) {
+    const off = (d: Draft) => Math.abs(differenceInCalendarDays(parseISO(d.date), parseISO(t.date)));
+    const match = drafts
+      .filter((d) => !dupes.has(d.row) && d.amount === t.amount && d.kind === t.kind && off(d) <= RECURRING_SLACK_DAYS)
+      .sort((a, b) => off(a) - off(b))[0];
+    if (match) dupes.add(match.row);
   }
   return dupes;
 }

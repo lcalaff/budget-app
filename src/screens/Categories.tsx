@@ -144,11 +144,12 @@ function CategorySheet({
     if (!target) return;
     const count = await db.transactions.where('categoryId').equals(cat.id).count();
     if (!confirm(`Move ${count} transaction${count === 1 ? '' : 's'} from "${cat.name}" into "${target.name}" and delete "${cat.name}"?`)) return;
-    await db.transaction('rw', [db.transactions, db.categories, db.loans, db.incomeSources, db.importRules, db.budgetOverrides], async () => {
+    await db.transaction('rw', [db.transactions, db.categories, db.loans, db.incomeSources, db.importRules, db.budgetOverrides, db.recurring], async () => {
       await db.transactions.where('categoryId').equals(cat.id!).modify({ categoryId: target.id });
       await db.loans.where('categoryId').equals(cat.id!).modify({ categoryId: target.id });
       await db.incomeSources.filter((s) => s.categoryId === cat.id).modify({ categoryId: target.id });
       await db.importRules.filter((r) => r.categoryId === cat.id).modify({ categoryId: target.id });
+      await db.recurring.filter((r) => r.categoryId === cat.id).modify({ categoryId: target.id });
       await db.budgetOverrides.filter((o) => o.categoryId === cat.id).delete();
       await db.categories.delete(cat.id!);
     });
@@ -160,6 +161,10 @@ function CategorySheet({
     const count = await db.transactions.where('categoryId').equals(cat.id).count();
     if (count > 0) {
       setError(`"${cat.name}" has ${count} transaction${count === 1 ? '' : 's'}. Archive it, or merge it into another category.`);
+      return;
+    }
+    if ((await db.recurring.filter((r) => r.categoryId === cat.id).count()) > 0) {
+      setError(`A recurring expense uses "${cat.name}". Change or delete it first, or merge this into another category.`);
       return;
     }
     if (!confirm(`Delete "${cat.name}"?`)) return;

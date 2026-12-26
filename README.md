@@ -30,6 +30,7 @@ npm run build    # production build in dist/ (installable PWA)
 
 - **Home**: month summary, paychecks received vs. expected (flags 3-paycheck months), top budgets, spending by area (Car, Food, Housing…), loans, recent activity. Widgets can be shown, hidden and reordered in Settings.
 - **Activity**: every transaction by day, with search, filters, a day-by-day spending strip and bulk recategorize/delete.
+- **Recurring expenses**: set *Repeat* when adding an expense (weekly, every 2 weeks, monthly, yearly) and it's logged each time it comes due. Missed ones are added when you next open the app. Change, pause or stop them in Settings → Recurring expenses.
 - **Budget**: monthly limit per category, with green/amber/red bars, optional rollover of leftovers, one-month overrides and "copy last month".
 - **Reports**: spending donut (by category or area), income vs. spending, category trends, savings rate, CSV export.
 - **Loans**: balance, principal and interest paid, payoff date, amortization schedule and a "what if I pay extra" slider. Expenses logged in the loan's category count as payments.
@@ -45,5 +46,5 @@ Everything is stored in your browser's IndexedDB on the device you use; nothing 
 ## Code map
 
 - `src/db/`: Dexie schema, seed categories, React hooks
-- `src/lib/`: pure logic (`money`, `budget`, `paychecks`, `loan`, `csvImport`, `backup`) with tests
+- `src/lib/`: pure logic (`money`, `budget`, `paychecks`, `recurring`, `loan`, `csvImport`, `backup`) with tests
 - `src/screens/`: one file per screen; `src/components/`: shared UI and the add/edit sheet
