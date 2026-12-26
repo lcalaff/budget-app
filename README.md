@@ -38,7 +38,9 @@ npm run build    # production build in dist/ (installable PWA)
 
 ## Your data
 
-Everything is stored in your browser's IndexedDB on the device you use; nothing is uploaded. Use **Settings → Back up everything** to save a `.json` file, and **Restore from backup** to move data between devices.
+Everything is stored in your browser's IndexedDB on the device you use; nothing is uploaded. Use **Settings → Back up everything** to save a file, and **Restore from backup** to move data between devices. Home reminds you when a backup is due.
+
+**Settings → Passcode lock** encrypts the stored data and every new backup (PBKDF2 + AES-256-GCM, in the browser). A forgotten passcode can't be recovered. While it's on, only an encrypted copy is on disk; the open app works from memory and re-saves after each change (`src/db/vault.ts`).
 
 ## Code map
 

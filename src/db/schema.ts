@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from 'dexie';
+import Dexie, { type DexieOptions, type EntityTable } from 'dexie';
 
 export type Kind = 'expense' | 'income';
 
@@ -124,6 +124,12 @@ export interface Settings {
   /** Budget bars turn amber at this percent used. */
   warnPct: number;
   name: string;
+  /** Lock after this many minutes away (only used when a passcode is set). */
+  autoLockMin: number;
+  /** When a backup file was last saved (ISO time). */
+  lastBackupAt?: string;
+  /** Remind on Home after this many days without a backup. 0 = never. */
+  backupReminderDays: number;
 }
 
 export class BudgetDB extends Dexie {
@@ -136,8 +142,8 @@ export class BudgetDB extends Dexie {
   importRules!: EntityTable<ImportRule, 'id'>;
   settings!: EntityTable<Settings, 'key'>;
 
-  constructor(name = 'budget-app') {
-    super(name);
+  constructor(name = 'budget-app', options?: DexieOptions) {
+    super(name, options);
     this.version(1).stores({
       categories: '++id, group, type, sortOrder',
       accounts: '++id',

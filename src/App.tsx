@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { House, List, Plus, ChartPie, Wallet } from 'lucide-react';
 import { useSettings } from './db/hooks';
+import { applyLook, rememberLook } from './lib/look';
 import { setCurrency } from './lib/money';
 import { navigate, useRoute } from './lib/router';
 import { EditorProvider, useEditor } from './components/Editor';
@@ -15,6 +16,7 @@ import Categories from './screens/Categories';
 import Accounts from './screens/Accounts';
 import Income from './screens/Income';
 import Rules from './screens/Rules';
+import Security from './screens/Security';
 import ImportWizard from './screens/ImportWizard';
 
 const Reports = lazy(() => import('./screens/Reports'));
@@ -23,14 +25,9 @@ function useTheme() {
   const s = useSettings();
   setCurrency(s.currency);
   useEffect(() => {
-    const root = document.documentElement;
-    root.style.setProperty('--accent', s.accent);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.accent);
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => root.classList.toggle('dark', s.theme === 'dark' || (s.theme === 'system' && mq.matches));
-    apply();
-    mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
+    const look = { theme: s.theme, accent: s.accent };
+    rememberLook(look);
+    return applyLook(look);
   }, [s.accent, s.theme]);
   return s;
 }
@@ -57,6 +54,7 @@ function Screen() {
       if (a === 'accounts') return <Accounts />;
       if (a === 'income') return <Income />;
       if (a === 'rules') return <Rules />;
+      if (a === 'security') return <Security />;
       return <Settings />;
     default:
       return <Dashboard />;

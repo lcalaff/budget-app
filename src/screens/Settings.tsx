@@ -1,15 +1,17 @@
 import { useRef, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, Banknote, Car, ChevronRight, Download, Eye, EyeOff, FileUp, Landmark, Monitor, Moon, Sun, Tags, Trash2, Upload, Wand2,
+  ArrowDown, ArrowUp, Banknote, Car, ChevronRight, Download, Eye, EyeOff, FileUp, Landmark, LockKeyhole, Monitor, Moon, Sun, Tags, Trash2, Upload, Wand2,
 } from 'lucide-react';
-import { db, eraseAllData, type WidgetId } from '../db';
+import { db, type WidgetId } from '../db';
+import { eraseAllData } from '../db/vault';
 import { updateSettings, useAccounts, useSettings } from '../db/hooks';
 import { DEFAULT_WIDGETS } from '../db/seed';
-import { downloadFile, exportBackup, restoreBackup } from '../lib/backup';
-import { today } from '../lib/dates';
+import { decryptBackup, isEncryptedBackup, restoreBackup, validateBackup, type EncryptedBackup } from '../lib/backup';
+import { backUpNow, useBackupStatus } from '../lib/useBackup';
 import { navigate } from '../lib/router';
 import { ACCENTS } from '../components/icons';
-import { Button, Card, Field, Header, IconButton, Input, ListRow, SectionTitle, Segmented, Select, cx } from '../components/ui';
+import { useVault } from '../components/Gate';
+import { Button, Card, Field, Header, IconButton, Input, ListRow, SectionTitle, Segmented, Select, Sheet, cx } from '../components/ui';
 
 const WIDGET_LABEL: Record<WidgetId, string> = {
   summary: 'Monthly summary',
@@ -27,6 +29,9 @@ export default function Settings() {
   const accounts = useAccounts();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
+  const [locked, setLocked] = useState<EncryptedBackup | null>(null);
+  const { hasPasscode } = useVault();
+  const backupStatus = useBackupStatus();
 
   // Keep any widgets added in newer versions.
   const widgets = [...s.widgets, ...DEFAULT_WIDGETS.filter((d) => !s.widgets.some((w) => w.id === d.id))];
@@ -40,28 +45,40 @@ export default function Settings() {
   }
 
   async function backup() {
-    const data = await exportBackup(db);
-    downloadFile(`budget-backup-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
-    setMsg('Backup downloaded. Keep it somewhere safe, like OneDrive.');
+    try {
+      if (!(await backUpNow())) return;
+      setMsg(
+        hasPasscode
+          ? 'Encrypted backup saved. It opens only with your current passcode.'
+          : 'Backup saved. Anyone who gets this file can read it, so keep it somewhere private or turn on the passcode lock.',
+      );
+    } catch (e) {
+      setMsg(e instanceof Error ? `Backup failed: ${e.message}` : 'Backup failed.');
+    }
   }
 
   async function restore(file: File) {
     try {
       const data = JSON.parse(await file.text());
-      if (!confirm('Restoring replaces ALL current data in this app with the backup. Continue?')) return;
-      await restoreBackup(db, data);
-      setMsg('Backup restored.');
+      if (isEncryptedBackup(data)) setLocked(data);
+      else await applyRestore(data);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not read that file.');
     }
+  }
+
+  async function applyRestore(data: unknown) {
+    const b = validateBackup(data);
+    if (!confirm('Restoring replaces ALL current data in this app with the backup. Continue?')) return;
+    await restoreBackup(db, b);
+    await updateSettings({ lastBackupAt: b.exportedAt });
+    setMsg('Backup restored.');
   }
 
   async function erase() {
     const answer = prompt('This permanently deletes every transaction, budget, loan and setting in this browser. Type DELETE to confirm.');
     if (answer !== 'DELETE') return;
     await eraseAllData();
-    navigate('home');
-    window.location.reload();
   }
 
   return (
@@ -172,8 +189,14 @@ export default function Settings() {
 
       <SectionTitle>Your data</SectionTitle>
       <Card className="p-2">
+        <NavRow
+          icon={<LockKeyhole size={20} />}
+          title="Passcode lock"
+          subtitle={hasPasscode ? 'On · data and backups are encrypted' : 'Off · encrypt your data and backups'}
+          to="settings/security"
+        />
         <NavRow icon={<FileUp size={20} />} title="Import bank CSV" subtitle="Add transactions from a bank or card export" to="import" />
-        <ListRow left={<RowIcon><Download size={20} /></RowIcon>} title="Back up everything" subtitle="Download a .json file you can restore on any device" onClick={backup} />
+        <ListRow left={<RowIcon><Download size={20} /></RowIcon>} title="Back up everything" subtitle={`${backupStatus.label} · ${hasPasscode ? 'encrypted file' : 'readable file'}`} onClick={backup} />
         <ListRow left={<RowIcon><Upload size={20} /></RowIcon>} title="Restore from backup" subtitle="Replaces the data on this device" onClick={() => fileRef.current?.click()} />
         <input
           ref={fileRef}
@@ -186,7 +209,29 @@ export default function Settings() {
             e.target.value = '';
           }}
         />
+        <div className="px-2 pb-2 pt-1">
+          <Field label="Remind me to back up">
+            {(id) => (
+              <Select id={id} value={s.backupReminderDays} onChange={(e) => updateSettings({ backupReminderDays: +e.target.value })}>
+                <option value={7}>Every week</option>
+                <option value={14}>Every 2 weeks</option>
+                <option value={30}>Every month</option>
+                <option value={0}>Never</option>
+              </Select>
+            )}
+          </Field>
+        </div>
       </Card>
+      {locked && (
+        <UnlockBackup
+          backup={locked}
+          onClose={() => setLocked(null)}
+          onOpened={async (data) => {
+            setLocked(null);
+            await applyRestore(data);
+          }}
+        />
+      )}
       {msg && <p className="mt-2 rounded-2xl bg-accent-soft p-3 text-sm font-medium">{msg}</p>}
 
       <p className="mt-4 px-2 text-xs text-zinc-500">
@@ -199,6 +244,36 @@ export default function Settings() {
         </Button>
       </div>
     </div>
+  );
+}
+
+function UnlockBackup({ backup, onClose, onOpened }: { backup: EncryptedBackup; onClose: () => void; onOpened: (data: unknown) => Promise<void> }) {
+  const [passcode, setPasscode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await onOpened(await decryptBackup(backup, passcode));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open that backup.');
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet open onClose={onClose} title="Unlock this backup">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Passcode" hint="The passcode you were using when you made this backup.">
+          {(id) => <Input id={id} type="password" autoComplete="off" autoFocus value={passcode} onChange={(e) => setPasscode(e.target.value)} />}
+        </Field>
+        {error && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">{error}</p>}
+        <Button type="submit" className="w-full" disabled={!passcode || busy}>
+          {busy ? 'Opening…' : 'Open backup'}
+        </Button>
+      </form>
+    </Sheet>
   );
 }
 

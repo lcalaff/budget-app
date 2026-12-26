@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS: Settings = {
   widgets: DEFAULT_WIDGETS,
   warnPct: 80,
   name: '',
+  autoLockMin: 5,
+  backupReminderDays: 14,
 };
 
 type SeedCat = Omit<Category, 'id' | 'sortOrder' | 'archived' | 'rollover' | 'monthlyLimit'> &

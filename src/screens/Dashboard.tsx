@@ -10,6 +10,7 @@ import { paydaysInMonth } from '../lib/paychecks';
 import { nextDueDate } from '../lib/loan';
 import { formatMoney } from '../lib/money';
 import { navigate } from '../lib/router';
+import { useBackupStatus, backUpNow } from '../lib/useBackup';
 import { useEditor } from '../components/Editor';
 import { CategoryIcon } from '../components/icons';
 import { Button, Card, EmptyState, Header, ListRow, Money, MonthSwitcher, ProgressBar, SectionTitle } from '../components/ui';
@@ -37,6 +38,7 @@ export default function Dashboard() {
     <div>
       <Header title={settings.name ? `${greet}, ${settings.name}` : greet} subtitle={monthLabel(month)} />
       <MonthSwitcher month={month} onChange={setMonth} />
+      <BackupReminder />
       <div className="mt-4 space-y-1">
         {settings.widgets
           .filter((w) => w.visible)
@@ -50,6 +52,27 @@ export default function Dashboard() {
         </Button>
       </div>
     </div>
+  );
+}
+
+function BackupReminder() {
+  const { due, label } = useBackupStatus();
+  const hasData = useLiveQuery(async () => (await db.transactions.count()) >= 5, []);
+  const [error, setError] = useState('');
+  if (!due || !hasData) return null;
+  return (
+    <Card className="mt-4 flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-semibold">Time for a backup</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">{error || `${label}. This device has the only copy of newer changes.`}</p>
+      </div>
+      <Button
+        variant="secondary"
+        onClick={() => backUpNow().catch((e) => setError(`Backup failed: ${e instanceof Error ? e.message : 'unknown error'}`))}
+      >
+        Back up
+      </Button>
+    </Card>
   );
 }
 
